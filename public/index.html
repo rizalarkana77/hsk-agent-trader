@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HSK Agent Trader — Dashboard</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0d1117; color: #e6edf3; }
+  header { padding: 16px 20px; background: #161b22; border-bottom: 1px solid #30363d; }
+  h1 { font-size: 18px; margin: 0; }
+  .sub { color: #8b949e; font-size: 12px; margin-top: 4px; }
+  main { display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; max-width: 1200px; margin: 0 auto; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+  .card h2 { font-size: 13px; text-transform: uppercase; color: #8b949e; margin: 0 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 10px; }
+  .stat .k { font-size: 11px; color: #8b949e; }
+  .stat .v { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { padding: 5px 6px; border-bottom: 1px solid #21262d; text-align: left; }
+  .buy { color: #3fb950; } .sell { color: #f85149; } .hold { color: #8b949e; }
+  #chat { display: flex; flex-direction: column; height: 520px; }
+  #msgs { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+  .msg { padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; max-width: 90%; }
+  .me { background: #1f6feb; align-self: flex-end; }
+  .bot { background: #21262d; align-self: flex-start; }
+  #chatbar { display: flex; gap: 8px; margin-top: 10px; }
+  #chatbar input { flex: 1; padding: 9px; border-radius: 6px; border: 1px solid #30363d; background: #0d1117; color: #e6edf3; }
+  #chatbar button { padding: 9px 14px; border-radius: 6px; border: 0; background: #1f6feb; color: #fff; cursor: pointer; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; }
+  .on { background: #f85149; color: #fff; } .off { background: #238636; color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HSK Agent Trader</h1>
+  <div class="sub">AI Agent Trading — HSKChain Testnet (chain 133) · HSKSwap V3 · <span id="kill" class="badge off">trading aktif</span></div>
+</header>
+<main>
+  <section>
+    <div class="card"><h2>Sinyal &amp; Posisi</h2><div class="grid" id="stats"></div></div>
+    <div class="card"><h2>Keputusan Terakhir</h2><div id="decision" style="font-size:13px">—</div></div>
+    <div class="card"><h2>Riwayat Trade</h2><table id="trades"><thead><tr><th>Waktu</th><th>Side</th><th>USD</th><th>Harga</th><th>Status</th><th>Tx</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  <section>
+    <div class="card" id="chat">
+      <h2>Chat PnL</h2>
+      <div id="msgs"><div class="msg bot">Halo. Tanya saya soal: pnl, posisi, saldo, harga, keputusan terakhir, riwayat trade, atau kill switch.</div></div>
+      <div id="chatbar"><input id="inp" placeholder="cth: berapa pnl saya?" /><button id="send">Kirim</button></div>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d=2) => Number(n||0).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+
+async function refresh() {
+  const s = await (await fetch('/api/state')).json();
+  const sig = s.lastSignal || {};
+  const price = sig.poolPriceUsd || 0;
+  const openPnl = s.position.hsk > 0 && s.position.avgEntryUsd ? s.position.hsk * (price - s.position.avgEntryUsd) : 0;
+  const realized = Object.values(s.daily||{}).reduce((a,d)=>a+(d.realizedPnlUsd||0),0);
+  $('stats').innerHTML = [
+    ['Harga pool (USDT/HSK)', '$' + fmt(price,4)],
+    ['Referensi CoinGecko', '$' + fmt(sig.refPriceUsd,4)],
+    ['Deviasi', fmt(sig.deviationPct) + '%'],
+    ['Posisi HSK', fmt(s.position.hsk,4)],
+    ['Entry rata-rata', s.position.avgEntryUsd ? '$' + fmt(s.position.avgEntryUsd,4) : '—'],
+    ['PnL terbuka', '$' + fmt(openPnl)],
+    ['PnL terealisasi (total)', '$' + fmt(realized)],
+    ['Saldo USDT', fmt(s.balances.usdt)],
+    ['Saldo HSK native', fmt(s.balances.hsk,4)],
+    ['Saldo WHSK', fmt(s.balances.whsk,4)],
+  ].map(([k,v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  const d = s.lastDecision;
+  $('decision').innerHTML = d ? `<span class="${d.action.toLowerCase()}"><b>${d.action}</b></span> — ${d.reason}<br><small>${d.ts}</small>` : '—';
+  $('kill').textContent = s.killSwitch ? 'KILL SWITCH AKTIF' : 'trading aktif';
+  $('kill').className = 'badge ' + (s.killSwitch ? 'on' : 'off');
+  document.querySelector('#trades tbody').innerHTML = (s.trades||[]).slice(-15).reverse().map(t =>
+    `<tr><td>${t.ts.slice(5,19).replace('T',' ')}</td><td class="${t.side.toLowerCase()}">${t.side}</td><td>${fmt(t.sizeUsd)}</td><td>${fmt(t.priceUsd,4)}</td><td>${t.status}</td><td>${t.txHash ? t.txHash.slice(0,10)+'…' : '—'}</td></tr>`).join('') || '<tr><td colspan="6">belum ada trade</td></tr>';
+}
+refresh(); setInterval(refresh, 15000);
+
+async function sendChat() {
+  const v = $('inp').value.trim(); if (!v) return;
+  $('inp').value = '';
+  $('msgs').innerHTML += `<div class="msg me">${v.replace(/</g,'&lt;')}</div>`;
+  const r = await (await fetch('/api/chat', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message:v})})).json();
+  $('msgs').innerHTML += `<div class="msg bot">${(r.answer||r.error||'').replace(/</g,'&lt;')}</div>`;
+  $('msgs').scrollTop = $('msgs').scrollHeight;
+  refresh();
+}
+$('send').onclick = sendChat;
+$('inp').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+</script>
+</body>
+</html>

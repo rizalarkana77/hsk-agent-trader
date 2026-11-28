@@ -1,0 +1,24 @@
+{
+  "name": "hsk-agent-trader",
+  "version": "1.0.0",
+  "description": "Autonomous AI trading agent on HSKChain testnet (HSKSwap V3) — HSKChain Horizon Hackathon, AI Agent Trading track",
+  "main": "index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "agent": "node src/agent.js",
+    "agent:dry": "node src/agent.js --dry-run --once",
+    "dashboard": "node src/server.js",
+    "check": "node scripts/check.js",
+    "dryrun": "node scripts/dryrun.js",
+    "test": "node --test test/strategy.test.js",
+    "verify-swap": "node scripts/verify-swap.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "ethers": "^6.17.0"
+  }
+}
